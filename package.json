@@ -1,0 +1,28 @@
+{
+  "name": "basha-vara",
+  "version": "1.0.0",
+  "description": "Basha Vara — Premium Rent Management System",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --mac",
+    "dev": "electron . --dev"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.0"
+  },
+  "build": {
+    "appId": "com.bashaVara.app",
+    "productName": "Basha Vara",
+    "mac": {
+      "category": "public.app-category.finance",
+      "target": "dmg"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*"
+    ]
+  }
+}
