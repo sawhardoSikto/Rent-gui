@@ -16,43 +16,75 @@ function ensureDir(dir) {
    Edit these values to change rooms
    ───────────────────────────────────── */
 const DEFAULT_CONFIG = {
-  baseRent: 25000,
-  serviceChargeDivisor: 7,
+  serviceChargeMode: 'divide', // 'divide' | 'fixed'
+  meterType: 'postpaid',       // 'postpaid' | 'prepaid'
   rooms: [
     {
       id: 'room-1',
       name: 'Room 1',
-      roomRent: 4125,   // 3875 + 250
-      khalaBill: 800,
-      wifi: 150,
-      members: ['Sikto', 'Bikash']
+      members: [
+        { name: 'Sikto', rent: 4125, khalaBill: 800, wifi: 150, serviceCharge: 0 },
+        { name: 'Bikash', rent: 4125, khalaBill: 800, wifi: 150, serviceCharge: 0 },
+      ]
     },
     {
       id: 'room-2',
       name: 'Room 2',
-      roomRent: 3625,   // 3375 + 250
-      khalaBill: 800,
-      wifi: 150,
-      members: ['Sajal', 'Redip']
+      members: [
+        { name: 'Sajal', rent: 3625, khalaBill: 800, wifi: 150, serviceCharge: 0 },
+        { name: 'Redip', rent: 3625, khalaBill: 800, wifi: 150, serviceCharge: 0 },
+      ]
     },
     {
       id: 'room-3',
       name: 'Room 3',
-      roomRent: 3500,   // 3250 + 250
-      khalaBill: 800,
-      wifi: 150,
-      members: ['Shanto', 'Soham']
+      members: [
+        { name: 'Shanto', rent: 3500, khalaBill: 800, wifi: 150, serviceCharge: 0 },
+        { name: 'Soham', rent: 3500, khalaBill: 800, wifi: 150, serviceCharge: 0 },
+      ]
     },
     {
       id: 'room-4',
       name: 'Room 4',
-      roomRent: 2500,
-      khalaBill: 800,
-      wifi: 150,
-      members: ['Proshanta']
+      members: [
+        { name: 'Proshanta', rent: 2500, khalaBill: 800, wifi: 150, serviceCharge: 0 },
+      ]
     }
   ]
 };
+
+/**
+ * Normalize legacy room-level config into per-member profile objects.
+ */
+function normalizeConfig(cfg) {
+  if (!cfg || !Array.isArray(cfg.rooms)) return DEFAULT_CONFIG;
+  return {
+    serviceChargeMode: cfg.serviceChargeMode === 'fixed' ? 'fixed' : 'divide',
+    meterType: cfg.meterType === 'prepaid' ? 'prepaid' : 'postpaid',
+    rooms: cfg.rooms.map(room => ({
+      id: room.id,
+      name: room.name,
+      members: (room.members || []).map(m => {
+        if (typeof m === 'string') {
+          return {
+            name: m,
+            rent: Number(room.roomRent) || 0,
+            khalaBill: room.khalaBill != null ? Number(room.khalaBill) : 800,
+            wifi: room.wifi != null ? Number(room.wifi) : 150,
+            serviceCharge: 0,
+          };
+        }
+        return {
+          name: m.name || '',
+          rent: Number(m.rent) || 0,
+          khalaBill: m.khalaBill != null ? Number(m.khalaBill) : 800,
+          wifi: m.wifi != null ? Number(m.wifi) : 150,
+          serviceCharge: Number(m.serviceCharge) || 0,
+        };
+      }),
+    })),
+  };
+}
 
 /* ─────────────────────────────────────
    Window Creation
@@ -68,8 +100,10 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
     },
-    titleBarStyle: 'hiddenInset',
-    trafficLightPosition: { x: 20, y: 20 },
+    ...(process.platform === 'darwin' ? {
+      titleBarStyle: 'hiddenInset',
+      trafficLightPosition: { x: 20, y: 20 },
+    } : {}),
     backgroundColor: '#FBF8F3',
     show: false,
   });
@@ -100,7 +134,13 @@ ipcMain.handle('get-config', () => {
   const configPath = path.join(DATA_DIR, 'config.json');
   if (fs.existsSync(configPath)) {
     try {
-      return JSON.parse(fs.readFileSync(configPath, 'utf8'));
+      const parsed = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+      const normalized = normalizeConfig(parsed);
+      // Persist migrated format if it was legacy
+      if (parsed.rooms?.[0]?.members?.some(m => typeof m === 'string')) {
+        fs.writeFileSync(configPath, JSON.stringify(normalized, null, 2), 'utf8');
+      }
+      return normalized;
     } catch (e) {
       console.error('Config read error:', e);
     }
@@ -108,6 +148,19 @@ ipcMain.handle('get-config', () => {
   // Write and return default config
   fs.writeFileSync(configPath, JSON.stringify(DEFAULT_CONFIG, null, 2), 'utf8');
   return DEFAULT_CONFIG;
+});
+
+// Save room configuration
+ipcMain.handle('save-config', (_, newConfig) => {
+  const configPath = path.join(DATA_DIR, 'config.json');
+  try {
+    const normalized = normalizeConfig(newConfig);
+    fs.writeFileSync(configPath, JSON.stringify(normalized, null, 2), 'utf8');
+    return true;
+  } catch (e) {
+    console.error('Config write error:', e);
+    return false;
+  }
 });
 
 // Get data for a specific month (e.g., "2026-07")
